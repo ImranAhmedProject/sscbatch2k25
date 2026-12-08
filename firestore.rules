@@ -503,6 +503,68 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // galleryPosts/{id}: members-only social feed. Name and photo must match the writer's own profile.
+    function ownIdentity(d) {
+      let me = get(/databases/$(database)/documents/publicProfiles/$(request.auth.uid)).data;
+      return d.authorId == request.auth.uid && d.authorName == me.name;
+    }
+    function feedImages(l) {
+      return l is list && l.size() <= 10 && (l.size() < 1 || imageUrl(l[0])) && (l.size() < 2 || imageUrl(l[1])) && (l.size() < 3 || imageUrl(l[2])) && (l.size() < 4 || imageUrl(l[3])) && (l.size() < 5 || imageUrl(l[4])) && (l.size() < 6 || imageUrl(l[5])) && (l.size() < 7 || imageUrl(l[6])) && (l.size() < 8 || imageUrl(l[7])) && (l.size() < 9 || imageUrl(l[8])) && (l.size() < 10 || imageUrl(l[9]));
+    }
+    function postData(id) {
+      return get(/databases/$(database)/documents/galleryPosts/$(id)).data;
+    }
+    function postOpen(id) {
+      return exists(/databases/$(database)/documents/galleryPosts/$(id)) && !postData(id).get('deleting', false);
+    }
+    function removingPost(id) {
+      return postData(id).get('deleting', false) && (canGallery() || (isMember() && postData(id).authorId == request.auth.uid));
+    }
+
+    match /galleryPosts/{postId} {
+      allow read: if isMember() || canGallery();
+      allow create: if isMember() && ownIdentity(request.resource.data)
+        && request.resource.data.keys().hasOnly(['authorId', 'authorName', 'text', 'images', 'createdAt'])
+        && request.resource.data.text is string && request.resource.data.text.size() <= 15000
+        && feedImages(request.resource.data.images)
+        && (request.resource.data.text.size() > 0 || request.resource.data.images.size() > 0)
+        && request.resource.data.createdAt == request.time;
+      // The author edits content; the author or gallery staff may mark a post for deletion (one way).
+      allow update: if (isMember() && resource.data.authorId == request.auth.uid && !resource.data.get('deleting', false)
+          && changedOnly(['text', 'images', 'updatedAt'])
+          && request.resource.data.text is string && request.resource.data.text.size() <= 15000
+          && feedImages(request.resource.data.images)
+          && (request.resource.data.text.size() > 0 || request.resource.data.images.size() > 0)
+          && request.resource.data.updatedAt == request.time)
+        || ((canGallery() || (isMember() && resource.data.authorId == request.auth.uid))
+          && changedOnly(['deleting']) && request.resource.data.deleting == true);
+      allow delete: if resource.data.get('deleting', false)
+        && (canGallery() || (isMember() && resource.data.authorId == request.auth.uid));
+
+      match /reactions/{uid} {
+        allow read: if isMember() || canGallery();
+        allow create, update: if isMember() && isOwner(uid) && postOpen(postId)
+          && request.resource.data.keys().hasOnly(['type'])
+          && request.resource.data.type in ['like', 'love', 'care', 'haha', 'wow', 'sad', 'angry'];
+        allow delete: if (isMember() && isOwner(uid)) || removingPost(postId);
+      }
+
+      match /comments/{commentId} {
+        allow read: if isMember() || canGallery();
+        allow create: if isMember() && postOpen(postId) && ownIdentity(request.resource.data)
+          && request.resource.data.keys().hasOnly(['authorId', 'authorName', 'text', 'createdAt'])
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 3000
+          && request.resource.data.createdAt == request.time;
+        allow update: if isMember() && resource.data.authorId == request.auth.uid && postOpen(postId)
+          && changedOnly(['text', 'updatedAt'])
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 3000
+          && request.resource.data.updatedAt == request.time;
+        allow delete: if canGallery() || (isMember() && resource.data.authorId == request.auth.uid) || removingPost(postId);
+      }
+    }
+
     // ------------------------------------------------------------------
     // Everything else is closed.
     // ------------------------------------------------------------------

@@ -123,3 +123,11 @@ Everything else is denied.
 - A rules request may make at most 10 access calls (`get`, `exists`, ...) for one operation and 20 for a batch, and every staff write already spends two on its permission check. That is why bulk actions are cut into small groups: members in fours, photo approvals up to eight, event registration deletes up to six.
 - Image URLs must match `https://i.ibb.co/...` (or `i.ibb.co.com`), and text fields have length limits; the client validators in `src/lib/validators.ts` check the same limits first, so people see a friendly message instead of a rules error.
 - The security rules have not been run against the Firebase emulator in the environment that built this project. Run `npm run test:rules` once (see `docs/SETUP.md`).
+
+## galleryPosts/{postId} (member feed)
+
+Fields: authorId, authorName, text, images (up to 10 ImgBB URLs), createdAt.
+Subcollections: `reactions/{uid}` {type}; `comments/{id}` {authorId, authorName, text, createdAt, updatedAt?}.
+Read: verified members and gallery staff. Delete: owner or gallery staff. No stored counters.
+Authors edit text and images (updatedAt). Deleting sets `deleting: true`, clears subcollections, then removes the post.
+Photos are not copied into posts; they are read from publicProfiles so visibility settings apply.

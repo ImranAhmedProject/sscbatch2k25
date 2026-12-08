@@ -42,6 +42,10 @@ export const AUDIT_LABELS: Record<string, string> = {
   "settings-home": "হোম পেজের লেখা বদল",
   "settings-contact": "যোগাযোগের তথ্য বদল",
   "stats-recount": "সদস্য সংখ্যা মেলানো",
+  "maintenance-enable": "রক্ষণাবেক্ষণ মোড চালু",
+  "maintenance-disable": "রক্ষণাবেক্ষণ মোড বন্ধ (সাইট খোলা)",
+  "maintenance-message": "রক্ষণাবেক্ষণের বার্তা বদল",
+  "maintenance-eta": "খোলার আনুমানিক সময় বদল",
 };
 
 /** The uid of the signed-in staff member. */

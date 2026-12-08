@@ -13,6 +13,7 @@ import { ROLE_LABEL } from "@/lib/constants";
 import { useAuth } from "@/lib/auth-context";
 import { useScrollToCurrent } from "@/lib/use-scroll-to-current";
 import type { Perm } from "@/lib/roles";
+import MaintenanceBanner from "./maintenance/MaintenanceBanner";
 import NoAccess from "./NoAccess";
 
 const LINKS: { href: string; label: string; icon: typeof Users; perm: Perm }[] = [
@@ -83,6 +84,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
           </div>
         </div>
       </header>
+      <MaintenanceBanner />
 
       <div className="container-page grid items-start gap-6 py-6 lg:grid-cols-[13.5rem_minmax(0,1fr)] lg:py-8">
         <nav ref={menu} aria-label="অ্যাডমিন মেনু" className="relative no-scrollbar -mx-4 flex gap-1 overflow-x-auto px-4 lg:sticky lg:top-20 lg:mx-0 lg:flex-col lg:overflow-visible lg:px-0">

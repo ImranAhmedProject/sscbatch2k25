@@ -36,6 +36,7 @@ const photoDoc = (uid: string, over: Record<string, unknown> = {}) => ({ url: IM
 const profileDoc = (over: Record<string, unknown> = {}) => ({ name: "রহিম উদ্দিন", roll: "12", school: "ঢাকা কলেজিয়েট স্কুল", district: "ঢাকা", group: "বিজ্ঞান", passingYear: 2025, bio: "", college: "", facebook: "", photoUrl: "", visibility: "members", verified: false, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), ...over });
 const postDoc = (uid: string, over: Record<string, unknown> = {}) => ({ title: "আমাদের স্মৃতি", body: "এটি একটি দীর্ঘ লেখা যা কমপক্ষে বিশ অক্ষরের।", excerpt: "এটি একটি দীর্ঘ লেখা", authorId: uid, authorName: "রহিম উদ্দিন", status: "pending", createdAt: serverTimestamp(), updatedAt: serverTimestamp(), ...over });
 const eventDoc = (over: Record<string, unknown> = {}) => ({ title: "রিইউনিয়ন", description: "", venue: "স্কুলের মাঠ", startsAt: future(), capacity: 2, registeredCount: 0, createdAt: serverTimestamp(), createdBy: ADMIN, updatedAt: serverTimestamp(), ...over });
+const maintenanceDoc = (over: Record<string, unknown> = {}) => ({ enabled: true, reasonType: "upgrade", reason: "ওয়েবসাইট আপগ্রেড", title: "আমরা সাইটটি আরও সুন্দর করছি", message: "কিছুক্ষণের মধ্যেই ফিরে আসছি।", estimatedResumeAt: future(), updatedAt: serverTimestamp(), ...over });
 const messageDoc = (over: Record<string, unknown> = {}) => ({ name: "রহিম", email: "rahim@example.com", subject: "একটি প্রশ্ন", message: "আমার একটি প্রশ্ন আছে।", status: "new", createdAt: serverTimestamp(), ...over });
 
 beforeAll(async () => {
@@ -461,6 +462,68 @@ describe("site settings", () => {
     await assertSucceeds(setDoc(doc(as(MOD), "siteSettings", "stats"), { members: 120, updatedAt: serverTimestamp() }));
     await assertFails(setDoc(doc(as(MOD), "siteSettings", "stats"), { members: -1, updatedAt: serverTimestamp() }));
     await assertFails(setDoc(doc(as(EDITOR), "siteSettings", "stats"), { members: 120, updatedAt: serverTimestamp() }));
+  });
+});
+
+describe("maintenance mode (siteSettings/maintenance)", () => {
+  const seed = () => env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), "siteSettings", "maintenance"), maintenanceDoc({ updatedAt: Timestamp.now() })));
+
+  it("is readable by everybody, signed in or not (the gate runs before anyone signs in)", async () => {
+    await seed();
+    await assertSucceeds(getDoc(doc(anon(), "siteSettings", "maintenance")));
+    await assertSucceeds(getDoc(doc(as(MEMBER), "siteSettings", "maintenance")));
+  });
+  it("lets admins and super admins switch it on and off", async () => {
+    await assertSucceeds(setDoc(doc(as(ADMIN), "siteSettings", "maintenance"), maintenanceDoc()));
+    await assertSucceeds(setDoc(doc(as(SUPER), "siteSettings", "maintenance"), maintenanceDoc({ enabled: false })));
+  });
+  it("refuses everyone without the settings permission", async () => {
+    for (const db of [as(MOD), as(EDITOR), as(GALLERY), as(MEMBER), as(PENDING), as(SUSPENDED), as(STRANGER), anon()]) {
+      await assertFails(setDoc(doc(db, "siteSettings", "maintenance"), maintenanceDoc()));
+    }
+  });
+  it("takes a reopening time as a timestamp or as null, and every reason kind", async () => {
+    const db = as(ADMIN);
+    await assertSucceeds(setDoc(doc(db, "siteSettings", "maintenance"), maintenanceDoc({ estimatedResumeAt: null })));
+    for (const reasonType of ["scheduled", "upgrade", "technical", "security", "server", "content", "other"]) {
+      await assertSucceeds(setDoc(doc(db, "siteSettings", "maintenance"), maintenanceDoc({ reasonType })));
+    }
+  });
+  it("accepts texts up to the limit and an empty detailed message", async () => {
+    const db = as(ADMIN);
+    await assertSucceeds(setDoc(doc(db, "siteSettings", "maintenance"), maintenanceDoc({ message: "" })));
+    await assertSucceeds(setDoc(doc(db, "siteSettings", "maintenance"), maintenanceDoc({ title: "a".repeat(300), reason: "b".repeat(360), message: "c".repeat(2400) })));
+  });
+  it("refuses a document that is incomplete, has stray fields, or has the wrong types", async () => {
+    const db = as(ADMIN);
+    const withoutMessage: Record<string, unknown> = maintenanceDoc();
+    delete withoutMessage.message;
+    await assertFails(setDoc(doc(db, "siteSettings", "maintenance"), withoutMessage));
+    await assertFails(setDoc(doc(db, "siteSettings", "maintenance"), maintenanceDoc({ updatedBy: ADMIN })));
+    await assertFails(setDoc(doc(db, "siteSettings", "maintenance"), maintenanceDoc({ enabled: "true" })));
+    await assertFails(setDoc(doc(db, "siteSettings", "maintenance"), maintenanceDoc({ reasonType: "everything" })));
+    await assertFails(setDoc(doc(db, "siteSettings", "maintenance"), maintenanceDoc({ estimatedResumeAt: "tomorrow" })));
+    await assertFails(setDoc(doc(db, "siteSettings", "maintenance"), maintenanceDoc({ estimatedResumeAt: Date.now() })));
+    await assertFails(setDoc(doc(db, "siteSettings", "maintenance"), maintenanceDoc({ title: 42 })));
+  });
+  it("refuses texts that are too short or too long", async () => {
+    const db = as(ADMIN);
+    await assertFails(setDoc(doc(db, "siteSettings", "maintenance"), maintenanceDoc({ title: "ab" })));
+    await assertFails(setDoc(doc(db, "siteSettings", "maintenance"), maintenanceDoc({ title: "a".repeat(301) })));
+    await assertFails(setDoc(doc(db, "siteSettings", "maintenance"), maintenanceDoc({ reason: "" })));
+    await assertFails(setDoc(doc(db, "siteSettings", "maintenance"), maintenanceDoc({ reason: "b".repeat(361) })));
+    await assertFails(setDoc(doc(db, "siteSettings", "maintenance"), maintenanceDoc({ message: "c".repeat(2401) })));
+  });
+  it("needs the server's own time as updatedAt", async () => {
+    await assertFails(setDoc(doc(as(ADMIN), "siteSettings", "maintenance"), maintenanceDoc({ updatedAt: Timestamp.now() })));
+  });
+  it("refuses an update that would leave it invalid, and any delete", async () => {
+    await seed();
+    await assertSucceeds(updateDoc(doc(as(ADMIN), "siteSettings", "maintenance"), { enabled: false, updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(as(ADMIN), "siteSettings", "maintenance"), { reasonType: "x", updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(as(MOD), "siteSettings", "maintenance"), { enabled: false, updatedAt: serverTimestamp() }));
+    await assertFails(deleteDoc(doc(as(ADMIN), "siteSettings", "maintenance")));
+    await assertFails(deleteDoc(doc(as(SUPER), "siteSettings", "maintenance")));
   });
 });
 

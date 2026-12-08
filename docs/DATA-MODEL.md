@@ -91,8 +91,14 @@ field `role` = `"superAdmin"`. After that, super admins manage roles from `/admi
 `adminId` (== the writer's uid) · `adminName` ≤ 80 · `action` ≤ 60 · `target` ≤ 200 · `at`.
 - Create: any staff member. Read: staff with `audit`. Never updated or deleted.
 
-### `siteSettings/{id}` — ids `home`, `contact`, `stats`
+### `siteSettings/{id}` — ids `home`, `contact`, `stats`, `maintenance`
 - `home`: `heroTitle` ≤ 120, `heroText` ≤ 600. `contact`: `email`, `phone`, `address`, `facebook`, `hours` (each ≤ 200). `stats`: `members` int.
+- `maintenance`: the switch that closes the public site (details in [MAINTENANCE.md](MAINTENANCE.md)). Always written whole, with exactly these fields:
+  `enabled` bool, `reasonType` one of `scheduled | upgrade | technical | security | server | content | other`,
+  `reason` 3–120 (what visitors read as the reason; for `other` it is the admin's own words), `title` 3–100 (headline),
+  `message` 0–800 (the explanation; may be empty), `estimatedResumeAt` timestamp or `null` (stored in UTC; it is only an
+  estimate and never reopens the site), `updatedAt` server time. It holds nothing private: no admin name or uid (the audit
+  log says who changed it). The rules allow three times these limits, like everywhere else.
 - Read: anybody. Write: staff with `settings`; staff with `members` may also write `stats` (`members`, `updatedAt` only).
 
 Everything else is denied.
@@ -102,6 +108,8 @@ Everything else is denied.
 - **Public pages** (server components) read through `src/lib/server-data.ts` → REST, signed out, so only what the rules
   show to a visitor can appear. They are cached for 1–5 minutes; after a change the browser asks `/api/revalidate` to refresh
   the affected pages (`refreshPublic("/gallery")` in `src/lib/db.ts`).
+- **The maintenance gate** (`src/middleware.ts`) is the one exception to caching: it reads `siteSettings/maintenance`
+  through its own reader, `readMaintenance()` in `src/lib/maintenance.ts`, with `cache: "no-store"` on every request.
 - **Signed-in screens** (client components) use the Firebase SDK directly; the rules are the only gatekeeper.
   `listDocs()` in `src/lib/db.ts` wraps queries and falls back to sorting in memory when an index is missing.
 - **Uploads** go to `/api/upload` (ImgBB key stays on the server); the returned URL is then stored in a document.

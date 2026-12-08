@@ -30,8 +30,8 @@ export default function Intro() {
   return (
     <div className="intro pointer-events-none" aria-hidden="true">
       <div className="intro-mark">
-        {/* On the blue curtain the mark is inverted: a white tile with a blue K. */}
-        <LogoMark className="size-24 [&_rect]:fill-brand-ink [&_path:first-of-type]:stroke-brand" />
+        {/* On the blue curtain the logo sits on a white tile, so it keeps its own colours. */}
+        <LogoMark className="size-24" tile px={96} />
       </div>
     </div>
   );

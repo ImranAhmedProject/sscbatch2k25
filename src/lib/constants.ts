@@ -1,4 +1,4 @@
-import type { AccountStatus, HomeSettings, Role, Tone, Visibility } from "./types";
+import type { AccountStatus, HomeSettings, MaintenanceReason, MaintenanceSettings, Role, Tone, Visibility } from "./types";
 
 export const GROUPS = ["বিজ্ঞান", "ব্যবসায় শিক্ষা", "মানবিক"] as const;
 
@@ -71,4 +71,28 @@ export const DEFAULT_HOME: HomeSettings = {
   heroTitle: "আমাদের ব্যাচের নিজস্ব ঠিকানা",
   heroText:
     "পুরনো বন্ধুদের খুঁজে নিন, স্মৃতির ছবি দেখুন, ব্যাচের খবর আর ইভেন্টের সাথে থাকুন। নাম লেখান, অ্যাডমিন যাচাই করলেই আপনার পরিচয় ব্যাচের তালিকায় উঠে যাবে।",
+};
+
+/** The reasons an admin can pick for closing the site. The Firestore rules check the very same values, so change both together. */
+export const MAINTENANCE_REASONS: { value: MaintenanceReason; label: string; hint: string }[] = [
+  { value: "scheduled", label: "নির্ধারিত রক্ষণাবেক্ষণ", hint: "আগে থেকে ঠিক করা নিয়মিত কাজ।" },
+  { value: "upgrade", label: "ওয়েবসাইট আপগ্রেড", hint: "নতুন সুবিধা বা নতুন নকশা যোগ হচ্ছে।" },
+  { value: "technical", label: "প্রযুক্তিগত সমস্যা", hint: "কোনো ত্রুটি ঠিক করা হচ্ছে।" },
+  { value: "security", label: "নিরাপত্তা উন্নয়ন", hint: "সাইটের সুরক্ষা আরও শক্ত করা হচ্ছে।" },
+  { value: "server", label: "সার্ভার রক্ষণাবেক্ষণ", hint: "সার্ভার বা ডেটাবেসের কাজ চলছে।" },
+  { value: "content", label: "কনটেন্ট হালনাগাদ", hint: "সাইটের তথ্য নতুন করে সাজানো হচ্ছে।" },
+  { value: "other", label: "অন্যান্য", hint: "নিজের ভাষায় কারণ লিখুন।" },
+];
+
+/** Character limits of the maintenance texts. The rules allow three times as much (Bengali letters count as up to three bytes). */
+export const MAINTENANCE_LIMITS = { title: 100, reason: 120, message: 800 } as const;
+
+/** What the maintenance page says until an admin writes their own words (also the form's starting point). */
+export const DEFAULT_MAINTENANCE: MaintenanceSettings = {
+  enabled: false,
+  reasonType: "scheduled",
+  reason: "নির্ধারিত রক্ষণাবেক্ষণ",
+  title: "সাইটটি সাময়িকভাবে বন্ধ আছে",
+  message: "আমরা সাইটের কিছু জরুরি কাজ করছি। কাজ শেষ হলেই সাইট আবার আগের মতো চালু হবে।",
+  estimatedResumeAt: null,
 };

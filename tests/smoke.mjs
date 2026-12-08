@@ -13,7 +13,7 @@ import { spawn } from "node:child_process";
 import { rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import net from "node:net";
-import { startFakeFirestore } from "./e2e/fake-firestore.mjs";
+import { SEED, startFakeFirestore } from "./e2e/fake-firestore.mjs";
 
 const freePort = () =>
   new Promise((resolve, reject) => {
@@ -182,6 +182,109 @@ try {
   await check("refreshing pages without signing in is refused", async () => {
     const { status } = await get("/api/revalidate", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ paths: ["/"] }) });
     expect(status === 401, `expected 401, got ${status}`);
+  });
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // Maintenance mode. One Firestore document (siteSettings/maintenance) closes the public site. The middleware reads it
+  // on the server for every request, so these checks flip the fake document and expect the very next request to follow.
+  // ---------------------------------------------------------------------------------------------------------------
+  const hour = 3_600_000;
+  const closeSite = (over = {}) => {
+    SEED.siteSettings.maintenance = {
+      enabled: true,
+      reasonType: "upgrade",
+      reason: "ওয়েবসাইট আপগ্রেড",
+      title: "আমরা সাইটটি আরও সুন্দর করছি",
+      message: "কাজ শেষ হলেই আবার দেখা হবে।",
+      estimatedResumeAt: { __ts: new Date(Date.now() + 2 * hour).toISOString() },
+      updatedAt: { __ts: new Date().toISOString() },
+      ...over,
+    };
+  };
+  const openSite = () => {
+    SEED.siteSettings.maintenance = { ...SEED.siteSettings.maintenance, enabled: false };
+  };
+  const home = "পুরনো বন্ধুদের খুঁজে নিন"; // the home page's own text, which must never appear while the site is closed
+
+  closeSite();
+  await check("maintenance on: the home page is the maintenance screen, with a real 503, no cache, noindex and Retry-After", async () => {
+    const got = await get("/");
+    expect(got.status === 503, `status ${got.status}`);
+    expect(got.text.includes("রক্ষণাবেক্ষণের কাজ চলছে") && got.text.includes("আমরা সাইটটি আরও সুন্দর করছি"), "the maintenance screen text is missing");
+    expect(got.text.includes("ওয়েবসাইট আপগ্রেড") && got.text.includes("কাজ শেষ হলেই আবার দেখা হবে"), "the reason or the message from Firestore is missing");
+    expect(!got.text.includes(home), "the home page leaked through");
+    expect((got.res.headers.get("cache-control") ?? "").includes("no-store"), `cache-control is “${got.res.headers.get("cache-control")}”`);
+    expect(/noindex/.test(got.res.headers.get("x-robots-tag") ?? ""), "the response is not marked noindex");
+    expect(Number(got.res.headers.get("retry-after")) > 0, "no Retry-After although a reopening time was given");
+    expect(got.text.includes("খোলার আনুমানিক সময়"), "the reopening time is not shown");
+  });
+
+  for (const [path, secret] of [["/students/u-rahim", "রহিম উদ্দিন"], ["/events/ev-1", "ব্যাচ রিইউনিয়ন ২০২৭"], ["/blog/b-1", "স্কুলের শেষ দিনটি"], ["/gallery", "টিফিনের আড্ডা"]]) {
+    await check(`maintenance on: ${path} (a page built ahead of time) is closed and shows none of its data`, async () => {
+      const got = await get(path);
+      expect(got.status === 503, `status ${got.status}`);
+      expect(!got.text.includes(secret), `the page leaks “${secret}”`);
+    });
+  }
+
+  for (const path of ["/students", "/events", "/blog", "/notices", "/contact", "/register", "/dashboard", "/sitemap.xml", "/no-such-page"]) {
+    await check(`maintenance on: ${path} is closed`, async () => {
+      expect((await get(path)).status === 503, "expected 503");
+    });
+  }
+
+  await check("maintenance on: a refresh, a HEAD request and a Next.js navigation request are all closed too", async () => {
+    expect((await get("/")).status === 503, "second request was let through");
+    expect((await get("/", { method: "HEAD" })).status === 503, "HEAD was let through");
+    expect((await get("/students", { headers: { rsc: "1" } })).status === 503, "an RSC navigation request was let through");
+  });
+
+  for (const path of ["/admin", "/login", "/forgot", "/robots.txt", "/manifest.webmanifest"]) {
+    await check(`maintenance on: ${path} stays reachable`, async () => {
+      const got = await get(path);
+      expect(got.status === 200, `status ${got.status}`);
+    });
+  }
+
+  await check("maintenance on: the API keeps its own protection (401), and unlisted API routes are closed (503 JSON)", async () => {
+    expect((await get("/api/upload", { method: "POST", body: new FormData() })).status === 401, "/api/upload is no longer protected by its token check");
+    expect((await get("/api/revalidate", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })).status === 401, "/api/revalidate is no longer protected by its token check");
+    const other = await get("/api/members");
+    expect(other.status === 503 && /maintenance/.test(other.text), `an unlisted API route answered ${other.status}`);
+  });
+
+  openSite();
+  await check("maintenance off: the very next request is the normal site again (nothing cached the closed state)", async () => {
+    const got = await get("/");
+    expect(got.status === 200 && got.text.includes(home), `status ${got.status}`);
+    const person = await get("/students/u-rahim");
+    expect(person.status === 200 && person.text.includes("রহিম উদ্দিন"), "the profile page did not come back");
+    expect(!(got.res.headers.get("x-maintenance") ?? ""), "the open site carries the maintenance header");
+  });
+
+  await check("maintenance off: opening /maintenance by hand sends people to the home page", async () => {
+    const got = await get("/maintenance");
+    expect(got.status === 307 || got.status === 308, `status ${got.status}`);
+  });
+
+  closeSite({ title: "নতুন শিরোনাম", estimatedResumeAt: null });
+  await check("maintenance on again: an edited message shows at once, and without a reopening time there is no time, no countdown and no Retry-After", async () => {
+    const got = await get("/");
+    expect(got.status === 503 && got.text.includes("নতুন শিরোনাম"), `status ${got.status}, new title missing`);
+    expect(!got.text.includes("খোলার আনুমানিক সময়"), "a reopening time is shown although none was given");
+    expect(got.res.headers.get("retry-after") === null, "Retry-After is set although no reopening time was given");
+  });
+
+  closeSite({ estimatedResumeAt: { __ts: new Date(Date.now() - hour).toISOString() } });
+  await check("maintenance on, estimate passed: the page says so and the site stays closed (it never reopens by itself)", async () => {
+    const got = await get("/");
+    expect(got.status === 503, `status ${got.status}`);
+    expect(got.text.includes("আনুমানিক সময় পেরিয়ে গেছে"), "the passed estimate is not mentioned");
+  });
+
+  delete SEED.siteSettings.maintenance;
+  await check("no maintenance document: the site is simply open", async () => {
+    expect((await get("/")).status === 200, "expected 200");
   });
 } finally {
   cleanUp();

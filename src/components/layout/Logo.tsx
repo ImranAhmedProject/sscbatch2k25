@@ -1,13 +1,26 @@
 import Link from "next/link";
 
-/** The batch mark: a "K" on Batch Blue with the amber tassel of a graduation cap. It follows the theme through CSS variables. */
-export function LogoMark({ className = "size-9" }: { className?: string }) {
+type LogoMarkProps = {
+  /** The size of the mark, as Tailwind classes. */
+  className?: string;
+  /** Put the logo on a soft-white tile in every theme (for coloured backgrounds such as the welcome curtain). */
+  tile?: boolean;
+  /** How big the mark is drawn, in CSS pixels: only used to pick a file that is sharp but not heavier than it needs to be. */
+  px?: number;
+};
+
+/**
+ * The official batch logo (the "25" with three students and an open book), as a transparent PNG at 750 px with smaller
+ * copies for small sizes. It always keeps its own navy, teal and gold: it is never recoloured or stretched. The navy would
+ * vanish on the dark theme, so there it sits on a soft-white tile; pass `tile` to get that tile in the light theme too.
+ */
+export function LogoMark({ className = "size-9", tile = false, px = 40 }: LogoMarkProps) {
+  const src = px <= 44 ? "/logo-128.png" : px <= 90 ? "/logo-256.png" : "/logo-512.png";
+  const plate = tile ? "rounded-[26%] bg-white p-[8%] shadow-sm ring-1 ring-black/5" : "dark:rounded-[26%] dark:bg-white dark:p-[7%]";
   return (
-    <svg viewBox="0 0 64 64" className={className} fill="none" aria-hidden="true">
-      <rect x="4" y="4" width="56" height="56" rx="16" className="fill-brand" />
-      <path d="M24 17v30M24 32l14-14M30 28l10 19" className="stroke-brand-ink" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M40 11l8 4.5-8 4.5-8-4.5z" className="fill-accent" />
-    </svg>
+    <span className={`inline-grid shrink-0 place-items-center ${plate} ${className}`} aria-hidden="true">
+      <img src={src} alt="" width={px} height={px} className="size-full object-contain" decoding="async" />
+    </span>
   );
 }
 

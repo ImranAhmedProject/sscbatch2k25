@@ -96,6 +96,18 @@ service cloud.firestore {
       return v == null || v is timestamp;
     }
 
+    // The maintenance switch (siteSettings/maintenance). Mirrors validateMaintenance() in src/lib/validators.ts and
+    // MAINTENANCE_REASONS in src/lib/constants.ts; the limits are three times the form limits (see the note at the top).
+    function validMaintenance(d) {
+      return d.enabled is bool
+        && d.reasonType in ['scheduled', 'upgrade', 'technical', 'security', 'server', 'content', 'other']
+        && text(d.reason, 3, 360)
+        && text(d.title, 3, 300)
+        && text(d.message, 0, 2400)
+        && isTimestampOrNull(d.estimatedResumeAt)
+        && d.updatedAt == request.time;
+    }
+
     // ------------------------------------------------------------------
     // users/{uid}: the private account record (email + approval status)
     // ------------------------------------------------------------------
@@ -457,7 +469,7 @@ service cloud.firestore {
     }
 
     // ------------------------------------------------------------------
-    // siteSettings/{home|contact|stats}: public to read, admins write
+    // siteSettings/{home|contact|stats|maintenance}: public to read, admins write
     // ------------------------------------------------------------------
     match /siteSettings/{id} {
       allow read: if true;
@@ -475,6 +487,12 @@ service cloud.firestore {
             && optText(request.resource.data, 'facebook', 600)
             && optText(request.resource.data, 'hours', 600)
             && request.resource.data.updatedAt == request.time)
+        // closes the public site: readable by everybody (the gate runs before anyone signs in), so it holds nothing private
+        // (no admin name or uid; who changed it is in adminAuditLogs). Written whole, never partly.
+        || (id == 'maintenance' && canSettings()
+            && keysOnly(['enabled', 'reasonType', 'reason', 'title', 'message', 'estimatedResumeAt', 'updatedAt'])
+            && keysAll(['enabled', 'reasonType', 'reason', 'title', 'message', 'estimatedResumeAt', 'updatedAt'])
+            && validMaintenance(request.resource.data))
         // the member count shown on the home page; whoever approves members keeps it fresh
         || (id == 'stats' && (canMembers() || canSettings())
             && keysOnly(['members', 'updatedAt'])

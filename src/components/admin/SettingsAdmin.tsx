@@ -16,6 +16,7 @@ import { dbClient } from "@/lib/firebase";
 import { num, toBn } from "@/lib/format";
 import { useAsync } from "@/lib/use-async";
 import { validateContactSettings, validateHomeSettings, type Errors, type ContactSettingsInput, type HomeSettingsInput } from "@/lib/validators";
+import MaintenancePanel from "./maintenance/MaintenancePanel";
 import RequirePerm from "./RequirePerm";
 
 type Loaded = { home: Partial<HomeSettingsInput>; contact: ContactSettingsInput; members: number | null };
@@ -216,8 +217,9 @@ function Settings() {
     <div className="grid gap-5">
       <div>
         <h1 className="h1">সেটিংস</h1>
-        <p className="lead mt-1">সাইটের লেখা ও যোগাযোগের তথ্য এখান থেকে বদলান। কোড ছোঁয়ার দরকার নেই।</p>
+        <p className="lead mt-1">সাইটের লেখা, যোগাযোগের তথ্য আর রক্ষণাবেক্ষণ মোড এখান থেকে বদলান। কোড ছোঁয়ার দরকার নেই।</p>
       </div>
+      <MaintenancePanel />
       {loaded.loading ? (
         <div className="grid gap-5">
           <Skeleton className="h-72" />

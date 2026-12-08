@@ -2,9 +2,9 @@
  * Input checks shared by every form. Each `validate*` returns the cleaned value and a map of Bengali error messages.
  * The Firestore rules re-check the same limits on the server side, so keep the numbers in step with firestore.rules.
  */
-import { CATEGORIES, GROUPS, IMGBB_URL } from "./constants";
-import { fromBn } from "./format";
-import type { Visibility } from "./types";
+import { CATEGORIES, GROUPS, IMGBB_URL, MAINTENANCE_LIMITS, MAINTENANCE_REASONS } from "./constants";
+import { fromBn, toBn } from "./format";
+import type { MaintenanceReason, Visibility } from "./types";
 
 export type Errors<K extends string = string> = Partial<Record<K, string>>;
 export type Checked<T, K extends string = string> = { ok: boolean; value: T; errors: Errors<K> };
@@ -205,6 +205,66 @@ export function validateContactSettings(input: ContactSettingsInput): Checked<Re
   if (facebook === null) errors.facebook = "ফেসবুক লিংক বা ইউজারনেম সঠিক নয়।";
   else if (facebook.length > 200) errors.facebook = "লিংকটি অনেক বড়।";
   return { ok: Object.keys(errors).length === 0, errors, value: { email, phone, address, facebook: facebook ?? "", hours } };
+}
+
+export type MaintenanceInput = {
+  enabled: boolean;
+  reasonType: string;
+  reason: string;
+  title: string;
+  message: string;
+  /** The text of a <input type="datetime-local"> (read as Bangladesh time), or "" when no time is promised. */
+  estimatedResumeAt: string;
+};
+
+export type MaintenanceWrite = {
+  enabled: boolean;
+  reasonType: MaintenanceReason;
+  reason: string;
+  title: string;
+  message: string;
+  estimatedResumeAt: Date | null;
+};
+
+const MINUTE = 60_000;
+const YEAR = 365 * 86_400_000;
+
+/**
+ * Checks the maintenance form (the Firestore rules re-check the same shape). A newly chosen reopening time must lie in the
+ * future and within a year: "we will be back yesterday" helps nobody. A time that is already saved may stay while the work
+ * drags on, so pass it as `previousResumeAt`; otherwise rewording the message after the estimate has passed would fail.
+ */
+export function validateMaintenance(
+  input: MaintenanceInput,
+  { now = Date.now(), previousResumeAt = null }: { now?: number; previousResumeAt?: string | null } = {},
+): Checked<MaintenanceWrite, keyof MaintenanceInput> {
+  const errors: Errors<keyof MaintenanceInput> = {};
+  const L = MAINTENANCE_LIMITS;
+  const reasonType = MAINTENANCE_REASONS.find((r) => r.value === input.reasonType)?.value;
+  const reason = clean(input.reason);
+  const title = clean(input.title);
+  const message = clean(input.message, true);
+  const raw = typeof input.estimatedResumeAt === "string" ? input.estimatedResumeAt.trim() : "";
+  const resume = raw ? parseLocalInput(raw) : null;
+
+  if (!reasonType) errors.reasonType = "কারণের ধরন বাছাই করুন।";
+  if (reason.length < 3 || reason.length > L.reason) errors.reason = `কারণ ৩–${toBn(L.reason)} অক্ষরের হতে হবে।`;
+  if (title.length < 3 || title.length > L.title) errors.title = `শিরোনাম ৩–${toBn(L.title)} অক্ষরের হতে হবে।`;
+  if (message.length > L.message) errors.message = `বিবরণ ${toBn(L.message)} অক্ষরের মধ্যে লিখুন।`;
+
+  if (raw && !resume) errors.estimatedResumeAt = "তারিখ ও সময় সঠিক নয়।";
+  else if (resume) {
+    // datetime-local has minute precision, so "unchanged" means the same minute as the saved time.
+    const unchanged = previousResumeAt != null && Math.floor(+new Date(previousResumeAt) / MINUTE) === Math.floor(+resume / MINUTE);
+    if (!unchanged && +resume <= now) errors.estimatedResumeAt = "খোলার সময় ভবিষ্যতের হতে হবে।";
+    else if (+resume > now + YEAR) errors.estimatedResumeAt = "খোলার সময় এক বছরের বেশি দূরে হতে পারবে না।";
+  }
+
+  return {
+    ok: Object.keys(errors).length === 0,
+    errors,
+    value: { enabled: input.enabled === true, reasonType: reasonType ?? "other", reason, title, message, estimatedResumeAt: resume },
+  };
 }
 
 /**

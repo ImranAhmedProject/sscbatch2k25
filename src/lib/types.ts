@@ -82,3 +82,24 @@ export type RoleDoc = { id: string; role: Role; email?: string; name?: string; u
 export type HomeSettings = { heroTitle: string; heroText: string };
 export type ContactSettings = { email?: string; phone?: string; address?: string; facebook?: string; hours?: string };
 export type Stats = { members: number };
+
+/** Why the public site is closed. The label of each kind lives in MAINTENANCE_REASONS (constants.ts). */
+export type MaintenanceReason = "scheduled" | "upgrade" | "technical" | "security" | "server" | "content" | "other";
+
+/**
+ * `siteSettings/maintenance`: the one document that closes the public site. Everybody can read it (the gate runs before
+ * anyone is signed in), so it holds nothing private: no admin name, no uid. Who changed it is in the audit log.
+ */
+export type MaintenanceSettings = {
+  enabled: boolean;
+  reasonType: MaintenanceReason;
+  /** The reason as visitors read it. It starts from the label of `reasonType` and may be reworded (it is required for "other"). */
+  reason: string;
+  /** The headline of the maintenance page. */
+  title: string;
+  /** The longer explanation. May be empty: the page then uses a default sentence. */
+  message: string;
+  /** When the site is expected to open again (ISO, UTC), or null when nobody has promised a time. It never reopens the site by itself. */
+  estimatedResumeAt: string | null;
+  updatedAt?: string;
+};

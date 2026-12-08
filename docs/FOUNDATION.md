@@ -90,6 +90,21 @@ Generated index of what already exists. Open the real file when you need exact p
 - `export async function compressImage(file: File, { maxSide = 1600, quality = 0.85, square = false }: CompressOptions = {}): Promise<File>` — Scales the image down (and optionally crops it to a centred square) and re-encodes it as JPEG. Small photos that need no change are returned as they are. Throws a Bengali message if the file cannot be
 - `export function uploadImage(file: File, token: string, onProgress?: (percent: number) => void): Promise<UploadResult>` — Sends one image to /api/upload with progress. Rejects with a Bengali message.
 
+### `src/lib/maintenance-client.ts`
+- `export async function loadMaintenance(): Promise<MaintenanceSettings>` — The admin's read of siteSettings/maintenance, always from the server.
+- `export async function saveMaintenance(next: MaintenanceWrite, before: MaintenanceSettings): Promise<MaintenanceSettings>` — Writes the whole document, reads it back, logs what changed (logAudit).
+- `export const toForm`, `export const isDirty`, `export function useMaintenanceLive(enabled?: boolean): MaintenanceLive` — Form shape, unsaved-change check, and a live listener for the admin banner.
+
+### `src/lib/maintenance-gate.ts`
+- `export function isOpenPath(pathname: string): boolean` — Which requests stay reachable while the site is closed (admin, login, forgot, Next internals, icons, three self-protecting API routes).
+- `export function blockKind(method, pathname, headers, searchParams?): BlockKind` — How a closed request is answered: page, rsc, api or method.
+- `export const normalizePath`, `export const isApiPath`
+
+### `src/lib/maintenance.ts`
+- `export function readMaintenance(): Promise<MaintenanceCheck>` — The dedicated, never-cached reader of the maintenance document (Edge-safe: fetch only).
+- `export function verdict(check, closedOnFailure): GateVerdict`, `export const failsClosed` — What the gate does with an answer, including an unreadable one.
+- `export function toMaintenance(data)`, `export function retryAfterSeconds(resumeAt, now?)`, `export function maintenanceHeaders(settings, now?, extra?)`, `export function diffMaintenance(before, after): AuditLine[]`
+
 ### `src/lib/roles.ts`
 - `export const ROLES: Role[] = ["superAdmin", "admin", "moderator", "editor", "galleryManager"];`
 - `export const PERMS =` — Who may open which admin area. The Firestore rules enforce the very same table, so this list only decides what the interface shows; it is never the security boundary.
@@ -237,7 +252,7 @@ Generated index of what already exists. Open the real file when you need exact p
 - `export default function Intro()` — The welcome curtain. Whether it plays is decided before the first paint by the boot script in layout.tsx (home page, first visit of the session, no reduced motion), which sets data-intro="1" on <html>
 
 ### `src/components/layout/Logo.tsx`
-- `export function LogoMark({ className = "size-9" }: { className?: string })` — The batch mark: a "K" on Batch Blue with the amber tassel of a graduation cap. It follows the theme through CSS variables.
+- `export function LogoMark({ className = "size-9", tile = false, px = 40 }: LogoMarkProps)` — The official batch logo (the "25" with three students and an open book) as a transparent PNG (public/logo-128.png, -256, -512; the 750 px master is public/logo.png). It keeps its own colours: on the dark theme it sits on a soft-white tile, `tile` forces the tile in every theme.
 - `export default function Logo({ className = "", markClassName }: { className?: string; markClassName?: string })`
 
 ### `src/components/layout/SiteChrome.tsx`
@@ -268,6 +283,12 @@ Generated index of what already exists. Open the real file when you need exact p
 
 ### `src/components/Providers.tsx`
 - `export default function Providers({ children }: { children: ReactNode })` — Everything that needs React context for the whole site: who is signed in, toasts, and confirmation dialogs.
+
+### `src/components/maintenance/MaintenanceScreen.tsx`
+- `export default function MaintenanceScreen({ settings, now, preview?, theme? }: MaintenanceScreenProps)` — The visitor-facing maintenance screen (also used by the admin preview). Server-renderable, no client JavaScript; parts: AmbientBackdrop, LogoSeal, StatusPill, ReopenPanel, ActivityLine; styles in maintenance.css (`mt-` classes).
+
+### `src/components/admin/maintenance/MaintenancePanel.tsx`
+- `export default function MaintenancePanel()` — The maintenance section of /admin/settings. Siblings: MaintenanceSwitch (the ON/OFF switch), ActivateDialog (the "close the site?" dialog), MaintenancePreview (preview in a phone or desktop frame), MaintenanceBanner (the strip in AdminShell while the site is closed).
 
 ## CSS tokens (src/app/globals.css)
 
